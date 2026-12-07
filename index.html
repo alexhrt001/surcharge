@@ -297,6 +297,8 @@ details[open].card summary::after{content:"–"}
 .ex-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 .ex-foot .badges{margin-top:0}
 .add-set.sm{width:auto;flex:none;padding:8px 14px;margin:0}
+.set-btns{display:flex;gap:6px;flex:none}
+.add-set.rm{border-style:solid}
 .ex-nav{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;margin:6px -6px -6px;padding:8px 6px 6px;position:sticky;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:3;background:#131313;border-radius:0 0 18px 18px}
 .ex-nav::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px;background:linear-gradient(rgba(19,19,19,0),#131313);pointer-events:none}
 .card.ex.cur{background:#131313}
@@ -2235,7 +2237,7 @@ function exBody(sl, i, ss){
           <button class="chk" data-act="maxchk" data-slot="${i}" aria-label="${sl.max.done ? 'Annuler' : 'Valider'} le max" aria-pressed="${sl.max.done}">${ICON.check}</button></div>` : ''}
     </div>
     <div class="ex-foot"><div class="badges">${compareBadge(sl)}</div>
-      <button class="add-set sm" data-act="addset" data-slot="${i}">+ Série</button></div>`;
+      <span class="set-btns">${sl.sets.length > 1 ? `<button class="add-set sm rm" data-act="rmset" data-slot="${i}" aria-label="Retirer une série">${state.rmArm === i ? 'Encore pour retirer' : '− Série'}</button>` : ''}<button class="add-set sm" data-act="addset" data-slot="${i}">+ Série</button></span></div>`;
 }
 /* ----- Planning de la semaine ----- */
 const DAYS = ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
@@ -3262,6 +3264,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return;
   const a = b.dataset.act, slot = b.dataset.slot != null ? +b.dataset.slot : null, i = b.dataset.i != null ? +b.dataset.i : null;
   const d = state.draft, c = state.cx, o = state.onb;
+  if (a !== 'rmset') state.rmArm = null;
   /* Séance du jour */
   if (a === 'sess'){ state.cur = b.dataset.k; state.focusEx = null; state.ovOpen = false; renderSeance(); }
   else if (a === 'heat'){ state.heatMode = b.dataset.v; renderSeance(); }
@@ -3305,7 +3308,14 @@ document.addEventListener('click', ev => {
     if (m.done){ const prev = bestMax(sl.id);
       if (!prev) celebrate('Premier max', `${fmt(kg)} kg`, `Ton record sur ${EX[sl.id].name} est posé`);
       else if (kg > prev) celebrate('Nouveau max', `${fmt(kg)} kg`, `+${fmt(kg - prev)} kg sur ${EX[sl.id].name}`); } }
-  else if (a === 'addset'){ getSession(state.cur)[slot].sets.push({kg:'',reps:'',done:false}); renderSeance(); }
+  else if (a === 'addset'){ state.rmArm = null; getSession(state.cur)[slot].sets.push({kg:'',reps:'',done:false}); renderSeance(); }
+  // Retirer une série : la dernière pas encore faite ; si tout est fait, on demande une 2e touche
+  else if (a === 'rmset'){
+    const sets = getSession(state.cur)[slot].sets; if (sets.length < 2) return;
+    let j = -1; for (let q = sets.length - 1; q >= 0; q--) if (!sets[q].done){ j = q; break; }
+    if (j < 0 && state.rmArm !== slot){ state.rmArm = slot; renderSeance(); return; }
+    sets.splice(j < 0 ? sets.length - 1 : j, 1); state.rmArm = null; renderSeance();
+  }
   else if (a === 'finish'){ openFinish(); }
   else if (a === 'findone'){ const n = saveSession(); closeSheet(); renderSeance(); toast(n ? 'Séance enregistrée. Les objectifs de la prochaine fois sont prêts.' : 'Aucune série validée : rien à enregistrer.'); }
   /* Créer / modifier une séance */
