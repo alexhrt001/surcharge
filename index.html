@@ -339,6 +339,10 @@ h1,h2,h3{font-family:var(--font-display);font-weight:800;font-style:italic;text-
 .brand{font-family:var(--font-display);font-weight:800;font-style:italic;text-transform:none;font-size:22px;letter-spacing:-.01em}
 .logo-ic{width:34px;height:22px;fill:var(--accent)}
 .proto{border-radius:99px;font-size:10.5px;padding:3px 9px}
+/* Devise sous le logo : même largeur que le logo */
+.lockup{display:inline-flex;flex-direction:column;gap:5px}
+.tagline{width:0;min-width:100%;white-space:nowrap;text-align:justify;text-align-last:justify;font-family:var(--font-display);font-style:italic;font-weight:800;text-transform:uppercase;font-size:8.6px;letter-spacing:.05em;line-height:1;color:var(--muted)}
+.tagline b{color:var(--accent);font-weight:900}
 .topbar{border-bottom:0}
 .eyebrow{display:flex;align-items:center;gap:8px;color:var(--accent);font-size:11.5px;letter-spacing:.16em}
 .eyebrow::before{content:"";width:22px;height:2px;background:var(--accent);flex:none}
@@ -795,8 +799,7 @@ body.locked #toast{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 </div>
 <div class="app">
   <header class="topbar gutter">
-    <div class="brand"><svg class="logo-ic" viewBox="0 0 32 20" aria-hidden="true"><rect x="0" y="6" width="4" height="8" rx="1.5"/><rect x="5" y="1" width="5" height="18" rx="1.5"/><rect x="10" y="8.5" width="12" height="3" rx="1"/><rect x="22" y="1" width="5" height="18" rx="1.5"/><rect x="28" y="6" width="4" height="8" rx="1.5"/></svg>Surcharge</div>
-    <span class="proto">Prototype</span>
+    <div class="lockup"><div class="brand"><svg class="logo-ic" viewBox="0 0 32 20" aria-hidden="true"><rect x="0" y="6" width="4" height="8" rx="1.5"/><rect x="5" y="1" width="5" height="18" rx="1.5"/><rect x="10" y="8.5" width="12" height="3" rx="1"/><rect x="22" y="1" width="5" height="18" rx="1.5"/><rect x="28" y="6" width="4" height="8" rx="1.5"/></svg>Surcharge</div><span class="tagline">Se dépasser, se <b>surcharger.</b></span></div>
     <button class="avatar" data-act="profile" aria-label="Ton profil"></button>
   </header>
   <main class="gutter">
