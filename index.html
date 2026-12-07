@@ -611,11 +611,20 @@ body.locked #toast{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 .onb h1 em{color:var(--accent)}
 .onb .lead{color:var(--muted);font-size:16px;line-height:1.5;margin:0 0 22px}
 .onb-foot{padding-top:22px;position:sticky;bottom:0;background:linear-gradient(180deg,rgba(10,10,10,0),var(--bg) 30%)}
-.onb-hero{position:relative;height:190px;border-radius:24px;overflow:hidden;margin-top:18px;background:linear-gradient(135deg,#1A1A1A,#0E0E0E);border:1px solid var(--line);display:grid;place-items:center}
+.onb-hero{position:relative;height:190px;border-radius:24px;overflow:hidden;margin-top:18px;background:linear-gradient(135deg,#1A1A1A,#0E0E0E);border:1px solid var(--line);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:16px;padding:0 24px}
 .onb-hero::before,.onb-hero::after{content:"";position:absolute;top:-40%;bottom:-40%;background:var(--accent);transform:skewX(-24deg)}
 .onb-hero::before{right:-14px;width:70px}
 .onb-hero::after{right:76px;width:18px;opacity:.55}
-.onb-logo{width:120px;height:76px;fill:var(--accent);position:relative;z-index:1;transform:translateX(-30px) skewX(-8deg)}
+.onb-logo{width:78px;height:49px;fill:var(--accent);position:relative;z-index:1;transform:skewX(-8deg)}
+/* Devise */
+.motto{position:relative;z-index:1;margin:0;font-family:var(--font-display);font-style:italic;font-weight:900;text-transform:uppercase;font-size:24px;line-height:1.04;letter-spacing:-.01em;color:var(--fg)}
+.motto span{display:block}
+.motto b{color:var(--accent);font-weight:900}
+.motto-band{position:relative;overflow:hidden;margin:16px 0 0;padding:16px 18px;border-radius:16px;background:var(--surface-2)}
+.motto-band::before,.motto-band::after{content:"";position:absolute;top:-30%;bottom:-30%;background:var(--accent);transform:skewX(-24deg)}
+.motto-band::before{right:-12px;width:38px}
+.motto-band::after{right:36px;width:10px;opacity:.55}
+.motto-band .motto{font-size:19px}
 @media (prefers-reduced-motion:reduce){.goal,.bex,.onb-prog i{transition:none}}
 .prog-h{display:flex;align-items:center;gap:8px}.prog-h .eyebrow{margin:0;flex:1}
 .ic-btn{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:none;color:var(--accent)}.ic-btn svg{width:14px;height:14px}
@@ -1435,7 +1444,7 @@ function showAuth(){
   $('#onb').hidden = false; document.body.classList.add('locked');
   $('#onb').innerHTML = `<div class="onb-in">
     <div class="onb-body">
-      <div class="onb-hero" aria-hidden="true"><svg class="onb-logo" viewBox="0 0 32 20"><rect x="0" y="6" width="4" height="8" rx="1.5"/><rect x="5" y="1" width="5" height="18" rx="1.5"/><rect x="10" y="8.5" width="12" height="3" rx="1"/><rect x="22" y="1" width="5" height="18" rx="1.5"/><rect x="28" y="6" width="4" height="8" rx="1.5"/></svg></div>
+      <div class="onb-hero" aria-hidden="true"><svg class="onb-logo" viewBox="0 0 32 20"><rect x="0" y="6" width="4" height="8" rx="1.5"/><rect x="5" y="1" width="5" height="18" rx="1.5"/><rect x="10" y="8.5" width="12" height="3" rx="1"/><rect x="22" y="1" width="5" height="18" rx="1.5"/><rect x="28" y="6" width="4" height="8" rx="1.5"/></svg>${MOTTO}</div>
       <h1>Bienvenue sur <em>Surcharge</em></h1>
       <p class="lead">Ton carnet de muscu. Crée ton compte : tes séances sont enregistrées et tu les retrouves sur n'importe quel téléphone.</p>
       <div class="seg wide" role="group" aria-label="Compte" style="margin-top:18px"><button data-act="authmode" data-v="new" aria-pressed="${m==='new'}">Créer un compte</button><button data-act="authmode" data-v="login" aria-pressed="${m==='login'}">Se connecter</button></div>
@@ -1525,6 +1534,7 @@ const hash = s => { let h = 7; for (const c of s) h = (h*31 + c.charCodeAt(0)) |
 const e1rm = (kg, reps) => kg * (1 + reps/30);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LVLN = {3:'Principal',2:'Fort',1:'Secondaire'};
+const MOTTO = '<p class="motto"><span>Se dépasser,</span><span>se <b>surcharger.</b></span></p>';
 const topRegions = id => Object.entries(EX[id].t).sort((a,b)=>b[1]-a[1]);
 const accentTxt = id => topRegions(id).filter(([,l])=>l===3).map(([r])=>REG[r].replace('Pectoraux · ','pecs ').replace('Quadriceps · ','').replace('Triceps · ','triceps ')).join(', ');
 
@@ -3103,6 +3113,7 @@ function openFinish(){
       ${(() => { const p = sessionPRs(); return p.length ? `<div class="fin-pr">${TROPHY}<span>${p.length} record${p.length>1?'s':''} battu${p.length>1?'s':''} : ${p.map(x => esc(x.n)).join(', ')}</span></div>` : ''; })()}
       <div class="bilan">${ptsHTML(good, bad)}</div>
       <p class="muted small" style="margin:12px 0 0">${esc(G().tip)}</p>
+      <div class="motto-band" aria-hidden="true">${MOTTO}</div>
     </div>
     <div class="sf"><button class="btn-primary" data-act="findone">Enregistrer la séance</button><button class="btn-text" data-act="close">Continuer la séance</button></div>`, 'Bilan de séance', true);
 }
@@ -3111,7 +3122,7 @@ function openFinish(){
 function renderOnb(){
   const o = state.onb, st = o.step; let body, can;
   if (st === 0){
-    body = `<div class="onb-hero" aria-hidden="true"><svg class="onb-logo" viewBox="0 0 32 20"><rect x="0" y="6" width="4" height="8" rx="1.5"/><rect x="5" y="1" width="5" height="18" rx="1.5"/><rect x="10" y="8.5" width="12" height="3" rx="1"/><rect x="22" y="1" width="5" height="18" rx="1.5"/><rect x="28" y="6" width="4" height="8" rx="1.5"/></svg></div>
+    body = `<div class="onb-hero" aria-hidden="true"><svg class="onb-logo" viewBox="0 0 32 20"><rect x="0" y="6" width="4" height="8" rx="1.5"/><rect x="5" y="1" width="5" height="18" rx="1.5"/><rect x="10" y="8.5" width="12" height="3" rx="1"/><rect x="22" y="1" width="5" height="18" rx="1.5"/><rect x="28" y="6" width="4" height="8" rx="1.5"/></svg>${MOTTO}</div>
       <h1>Bienvenue sur <em>Surcharge</em></h1>
       <p class="lead">Ton carnet de muscu : il te dit quoi soulever à chaque série, et si tu progresses vraiment.</p>
       <div class="lite-row"><div><b>Version Lite</b><span>Sans le corps 3D, pour les téléphones qui chauffent ou plantent.</span></div><button class="tgl" data-act="litetgl" role="switch" aria-checked="${liteMode()}" aria-label="Version Lite, sans corps 3D"><i></i></button></div>
