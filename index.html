@@ -1972,7 +1972,7 @@ function wireViewer(){
     const cap = document.querySelector('.view:not([hidden]) .cap'); if (!cap) return;
     if (!reg){ cap.innerHTML = sub ? `<b>${esc(sub)}</b> · pas sollicité ici` : capDefault(); return; }
     const l = currentLevels()[reg] || 0;
-    cap.innerHTML = `<b>${sub ? esc(sub) : REG[reg]}</b>${l ? ' · ' + (state.tab==='seance' && !state.focusEx ? `${fmt(state.lastScores[reg]||0)} séries ${state.heatMode==='done'?'faites':'prévues'}` : LVLN[l]) : ' · pas sollicité ici'}`;
+    cap.innerHTML = `<b>${sub ? esc(sub) : REG[reg]}</b>${l ? ' · ' + (state.tab==='seance' && !state.focusEx ? `${fmt(state.lastScores[reg]||0)} séries ${state.heatMode==='done'?'faites':'prévues'}` : state.tab==='muscles' && mMode()==='seance' && !state.msEx ? `${LVLN[l]} · ${fmt(state.lastScores[reg]||0)} séries` : LVLN[l]) : ' · pas sollicité ici'}`;
   };
 }
 
@@ -2014,6 +2014,12 @@ function currentLevels(){
     state.lastScores = sc; return lv;
   }
   if (state.tab === 'muscles'){
+    if (mMode() === 'seance'){
+      if (state.msEx && EX[state.msEx]) return EX[state.msEx].t;
+      const k = mSessKey(), sc = k ? sessionScores(getSession(k), 'plan') : {}, lv = {};
+      for (const r in sc) lv[r] = scoreLvl(sc[r]);
+      state.lastScores = sc; return lv;
+    }
     if (state.mEx) return EX[state.mEx].t;
     const lv = {}; GROUPS[state.group].r.forEach(r => lv[r] = 3); return lv;
   }
@@ -2021,6 +2027,7 @@ function currentLevels(){
 }
 function capDefault(){
   if (state.tab === 'seance' && state.focusEx) return `<b>${esc(EX[state.focusEx].name)}</b> · accent : ${accentTxt(state.focusEx)}`;
+  if (state.tab === 'muscles' && mMode() === 'seance') return state.msEx && EX[state.msEx] ? `<b>${esc(EX[state.msEx].name)}</b> · accent : ${accentTxt(state.msEx)}` : 'Touche un muscle pour voir combien de séries il prend';
   if (state.tab === 'muscles' && state.mEx) return `Accent : <b>${accentTxt(state.mEx)}</b>`;
   return 'Touche un muscle pour voir son nom';
 }
@@ -2290,7 +2297,57 @@ function mountViewer(id, focus){
 }
 
 /* ================= Vue Muscles ================= */
-function renderMuscles(){
+// Deux façons de regarder le corps : ce que travaillent tes séances (jour par jour), ou un exercice précis
+const mMode = () => state.mMode || (U && U.order.length ? 'seance' : 'exos');
+const hasPlan = () => weekPlan().some(Boolean);
+function mSessKey(){
+  if (!U || !U.order.length) return null;
+  if (hasPlan()) return weekPlan()[state.mDay != null ? state.mDay : todayIdx()];
+  return U.sessions[state.mKey] ? state.mKey : U.order[0];
+}
+const mModeSeg = () => `<div class="seg wide" role="group" aria-label="Affichage" style="margin:0 0 14px"><button data-act="mmode" data-v="seance" aria-pressed="${mMode()==='seance'}">Mes séances</button><button data-act="mmode" data-v="exos" aria-pressed="${mMode()==='exos'}">Exercices</button></div>`;
+function renderMuscles(){ return mMode() === 'seance' ? renderMusclesSeance() : renderMusclesExos(); }
+function renderMusclesSeance(){
+  if (!U.order.length){
+    $('#view-muscles').innerHTML = `<div class="day"><div class="eyebrow">Tes séances</div><h1><em>Muscles</em></h1></div>${mModeSeg()}
+      <div class="card"><p class="muted" style="margin:0 0 12px">Crée une séance : tu verras ici les muscles qu'elle travaille.</p><button class="add-ex" data-act="newsess">${ICON.plus} Nouvelle séance</button></div>`;
+    return;
+  }
+  const plan = hasPlan(), P = weekPlan(), t = todayIdx(), d = state.mDay != null ? state.mDay : t;
+  const k = mSessKey(), ses = k ? U.sessions[k] : null;
+  if (state.msEx && !(k && getSession(k).some(sl => sl.id === state.msEx))) state.msEx = null;
+  const dayLbl = j => j === t ? 'Aujourd\'hui' : j === (t + 1) % 7 ? 'Demain' : DAYS[j];
+  const strip = plan
+    ? [0,1,2,3,4,5,6].map(o => (t + o) % 7).map(j => `<button class="chip" data-act="mday" data-d="${j}" aria-pressed="${j===d}">${j===t ? 'Auj.' : j===(t+1)%7 ? 'Demain' : DAYS[j].slice(0,3)} · ${P[j] ? esc(U.sessions[P[j]].n) : 'Repos'}</button>`).join('')
+    : U.order.map(x => `<button class="chip" data-act="mday" data-k="${x}" aria-pressed="${x===k}">${esc(U.sessions[x].n)}</button>`).join('');
+  let h = `<div class="day"><div class="eyebrow">${plan ? dayLbl(d) : 'Ta séance'}</div><h1><em>${ses ? esc(ses.n) : 'Repos'}</em></h1></div>
+  ${mModeSeg()}
+  <div class="strip" role="group" aria-label="Choisir le jour">${strip}</div>`;
+  if (!ses){
+    const nx = [1,2,3,4,5,6].map(o => (d + o) % 7).find(j => P[j]);
+    h += `<div class="card"><p class="muted" style="margin:0">Jour de repos : tes muscles récupèrent.${nx != null ? ` Prochaine séance : <b>${esc(U.sessions[P[nx]].n)}</b> ${(nx - t + 7) % 7 < (d - t + 7) % 7 ? DAYS[nx].toLowerCase() + ' prochain' : nx === t ? 'aujourd\'hui' : nx === (t+1)%7 ? 'demain' : DAYS[nx].toLowerCase()}.` : ''}</p></div>`;
+    $('#view-muscles').innerHTML = h; return;
+  }
+  const slots = getSession(k), sc = sessionScores(slots, 'plan');
+  // par groupe : le muscle le plus travaillé du groupe
+  const groups = Object.entries(GROUPS).map(([gk, g]) => [gk, g.n, Math.max(0, ...g.r.map(r => sc[r] || 0))]).filter(x => x[2] > 0).sort((a,b) => b[2] - a[2]);
+  const fx = state.msEx ? EX[state.msEx] : null;
+  h += `<div class="card">
+    <div class="card-h"><h2>${fx ? esc(fx.name) : 'Muscles travaillés'}</h2>${fx ? `<button class="back-chip" data-act="msex" data-ex="">Toute la séance</button>` : ''}</div>
+    ${stageHTML('stage-muscles')}
+    <div class="cap">${capDefault()}</div>
+    <div class="legend"><span><i style="background:var(--heat-3)"></i>Beaucoup</span><span><i style="background:var(--heat-2)"></i>Moyen</span><span><i style="background:var(--heat-1)"></i>Un peu</span></div>
+    ${fx ? `<div class="reg-list" style="margin-top:14px">${topRegions(fx.id).map(([r,l])=>`<div class="reg l${l}"><span>${REG[r]}</span><span class="dots">${[1,2,3].map(q=>`<i class="${q<=l?'on'+l:''}"></i>`).join('')}</span><span class="lbl">${LVLN[l]}</span></div>`).join('')}</div>`
+      : `<div class="reg-list" style="margin-top:14px">${groups.map(([gk, n, v]) => { const l = scoreLvl(v); return `<div class="reg l${l}"><span>${esc(n)}</span><span class="dots">${[1,2,3].map(q=>`<i class="${q<=l?'on'+l:''}"></i>`).join('')}</span><span class="lbl">≈ ${fmt(Math.round(v*2)/2)} séries</span></div>`; }).join('')}</div>
+        <p class="muted small" style="margin:10px 0 0">Une série où le muscle aide sans être visé compte moins qu'une série où il travaille en premier.</p>`}
+  </div>
+  <h2 class="sec-t">Les exos de la séance</h2>
+  <div class="list">${slots.map(sl => `<button class="item" data-act="msex" data-ex="${sl.id}" aria-pressed="${state.msEx===sl.id}"><div class="tx"><div class="t">${esc(EX[sl.id].name)}</div><div class="s">${sl.sets.length} série${sl.sets.length>1?'s':''} · ${accentTxt(sl.id)}</div></div></button>`).join('')}</div>
+  <p class="note">Touche un exo pour voir ce qu'il travaille.</p>`;
+  $('#view-muscles').innerHTML = h;
+  mountViewer('stage-muscles', true);
+}
+function renderMusclesExos(){
   const g = GROUPS[state.group];
   const MY = myEx();
   const inGroup = allEx().filter(e => g.r.some(r => e.t[r] === 3));
@@ -2300,6 +2357,7 @@ function renderMuscles(){
   const hst = e ? history(e.id) : [];
   const item = x => `<button class="item" data-act="mex" data-ex="${x.id}" aria-pressed="${state.mEx===x.id}"><div class="tx"><div class="t">${esc(x.name)}</div><div class="s">Accent : ${accentTxt(x.id)}</div></div>${x.custom?'<span class="tag perso">Perso</span>':''}<span class="tag">${esc(x.eq)}</span></button>`;
   let h = `<div class="day"><div class="eyebrow">${inGroup.length} exercices</div><h1><em>${esc(g.n)}</em></h1></div>
+  ${mModeSeg()}
   <div class="strip" role="group" aria-label="Choisir le muscle">${Object.entries(GROUPS).map(([k,v])=>`<button class="chip" data-act="group" data-k="${k}" aria-pressed="${k===state.group}">${esc(v.n)}</button>`).join('')}</div>
   <div class="card">
     <div class="card-h"><h2>${e ? esc(e.name) : esc(g.n)}</h2>${e ? `<button class="back-chip" data-act="mex" data-ex="">Tout le groupe</button>` : ''}</div>
@@ -3259,6 +3317,9 @@ document.addEventListener('click', ev => {
   /* Muscles, Progrès, Corps */
   else if (a === 'group'){ state.group = b.dataset.k; const g = GROUPS[state.group], MY = myEx(); const first = allEx().find(e => MY.has(e.id) && g.r.some(r => e.t[r]===3)); state.mEx = first ? first.id : null; renderMuscles(); }
   else if (a === 'altall'){ state.altAll = !state.altAll; renderMuscles(); }
+  else if (a === 'mmode'){ state.mMode = b.dataset.v; state.msEx = null; renderMuscles(); }
+  else if (a === 'mday'){ if (b.dataset.k) state.mKey = b.dataset.k; else state.mDay = +b.dataset.d; state.msEx = null; renderMuscles(); }
+  else if (a === 'msex'){ state.msEx = b.dataset.ex && b.dataset.ex !== state.msEx ? b.dataset.ex : null; renderMuscles(); if (state.msEx) window.scrollTo({top:0, behavior:'smooth'}); }
   else if (a === 'mex'){ state.mEx = b.dataset.ex || null; renderMuscles(); if (state.mEx) window.scrollTo({top:0, behavior:'smooth'}); }
   else if (a === 'pfilter'){ const k = b.dataset.k; state.pFilter = state.pFilter === k && k !== 'all' ? 'all' : k; state.pAll = false; renderProgres();
     const el = $('#prog-list'); if (el && b.closest('.card') !== el.previousElementSibling) el.scrollIntoView({behavior:'smooth', block:'center'}); }
