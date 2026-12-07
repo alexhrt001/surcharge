@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" style="background:#0a0a0a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -763,10 +763,36 @@ body.locked #toast{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 .msr input{width:150px;text-align:center;font-family:var(--font-display);font-style:italic;font-weight:800;font-size:48px;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:10px 8px;color:var(--fg)}
 .msr input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .msr span{font-size:18px;color:var(--muted);font-weight:700}
+/* ----- Écran de lancement : on charge la barre, puis la devise ----- */
+#splash{position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:26px;padding:0 max(28px,env(safe-area-inset-left,0px)) 16vh;overflow:hidden;transition:opacity .35s ease,transform .35s ease}
+#splash.out{opacity:0;transform:scale(1.04);pointer-events:none}
+#splash .sp-logo{width:112px;height:70px;fill:var(--accent);transform:skewX(-8deg);overflow:visible}
+#splash .sp-logo rect{transform-box:fill-box;transform-origin:center}
+#splash .sp-bar{animation:spBar .28s cubic-bezier(.2,.8,.2,1) both}
+#splash .sp-p1{animation:spPlate .3s cubic-bezier(.3,1.5,.5,1) .22s both}
+#splash .sp-p2{animation:spPlate .3s cubic-bezier(.3,1.5,.5,1) .4s both}
+#splash .motto{font-size:clamp(28px,9.2vw,56px);line-height:1.02;white-space:nowrap}
+#splash .motto span{overflow:hidden;padding:0 .14em .06em 0}
+#splash .motto i{display:block;font-style:inherit;transform:translateY(130%);animation:spUp .45s cubic-bezier(.2,.8,.2,1) both}
+#splash .motto span:nth-child(1) i{animation-delay:.6s}
+#splash .motto span:nth-child(2) i{animation-delay:.78s}
+#splash .sp-s{position:absolute;top:62%;bottom:-10%;background:var(--accent);transform:skewX(-24deg) translateX(120vw);animation:spIn .5s cubic-bezier(.2,.8,.2,1) .9s both}
+#splash .sp-s1{right:-30px;width:84px}
+#splash .sp-s2{right:74px;width:20px;opacity:.55;animation-delay:.98s}
+@keyframes spBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes spPlate{from{transform:translateY(-60%) scaleY(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes spUp{from{transform:translateY(130%)}to{transform:none}}
+@keyframes spIn{from{transform:skewX(-24deg) translateX(120vw)}to{transform:skewX(-24deg) translateX(0)}}
+@media (prefers-reduced-motion:reduce){#splash *{animation-duration:.01s!important;animation-delay:0s!important}}
 .auth-err{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:rgba(255,90,90,.12);color:#ff8a8a;font-size:13.5px;line-height:1.4}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <i class="sp-s sp-s1"></i><i class="sp-s sp-s2"></i>
+  <svg class="sp-logo" viewBox="0 0 32 20"><rect class="sp-p2" x="0" y="6" width="4" height="8" rx="1.5"/><rect class="sp-p1" x="5" y="1" width="5" height="18" rx="1.5"/><rect class="sp-bar" x="10" y="8.5" width="12" height="3" rx="1"/><rect class="sp-p1" x="22" y="1" width="5" height="18" rx="1.5"/><rect class="sp-p2" x="28" y="6" width="4" height="8" rx="1.5"/></svg>
+  <p class="motto"><span><i>Se dépasser,</i></span><span><i>se <b>surcharger.</b></i></span></p>
+</div>
 <div class="app">
   <header class="topbar gutter">
     <div class="brand"><svg class="logo-ic" viewBox="0 0 32 20" aria-hidden="true"><rect x="0" y="6" width="4" height="8" rx="1.5"/><rect x="5" y="1" width="5" height="18" rx="1.5"/><rect x="10" y="8.5" width="12" height="3" rx="1"/><rect x="22" y="1" width="5" height="18" rx="1.5"/><rect x="28" y="6" width="4" height="8" rx="1.5"/></svg>Surcharge</div>
@@ -3393,6 +3419,11 @@ if (U){
 } else if (!SB) startOnb();
 cloudInit();
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// Écran de lancement : environ 2 s, une touche le passe
+(() => { const sp = document.getElementById('splash'); if (!sp) return;
+  const go = () => { if (!sp.isConnected) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 400); };
+  sp.addEventListener('pointerdown', go); setTimeout(go, Math.max(300, 2200 - performance.now()));
+})();
 </script>
 
 </body>
