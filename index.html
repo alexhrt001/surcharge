@@ -1520,7 +1520,7 @@ async function authLogout(){
   clearTimeout(Cloud.timer); if (Cloud.pending) await cloudPush();
   if (Cloud.pending) return toast('Pas de réseau : attends d\'être connecté, sinon tes dernières séries seraient perdues.');
   try { await SB.auth.signOut(); } catch(e){}
-  try { localStorage.removeItem(STORE_KEY); } catch(e){}
+  try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(LIVE_KEY); } catch(e){}
   location.reload();
 }
 const goal = () => (U && U.profile.goal) || 'masse';
@@ -2026,6 +2026,29 @@ function getSession(key){
   if (!state.sessions[key]) state.sessions[key] = U.sessions[key].slots.filter(s => EX[s[0]]).map(([id,lo,hi,n,lk]) => newSlot(id, lo, hi, n||NSETS, lk));
   return state.sessions[key];
 }
+/* ----- Séance en cours : gardée sur le téléphone à chaque saisie ----- 
+   Elle survit à une fermeture de l'appli, au téléphone verrouillé et aux mises à jour. Gardée 6 h. */
+const LIVE_KEY = 'surcharge.live', LIVE_MAX = 6 * 3600 * 1000;
+let liveTimer = null;
+function saveLive(){
+  clearTimeout(liveTimer); liveTimer = null; if (!U) return;
+  try { if (!Object.keys(state.sessions).length) localStorage.removeItem(LIVE_KEY);
+    else localStorage.setItem(LIVE_KEY, JSON.stringify({ts: Date.now(), cur: state.cur, sessions: state.sessions})); } catch(e){}
+}
+const liveSoon = () => { if (!liveTimer) liveTimer = setTimeout(saveLive, 250); };
+const slotTouched = sl => sl.sets.some(x => x.done || x.kg !== '' || x.reps !== '') || (sl.max && (sl.max.done || sl.max.kg !== ''));
+function loadLive(){
+  try {
+    const L = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null');
+    if (!L || !L.sessions || Date.now() - L.ts > LIVE_MAX) return;
+    for (const k in L.sessions) if (U.sessions[k] && Array.isArray(L.sessions[k]))
+      state.sessions[k] = L.sessions[k].filter(sl => sl && EX[sl.id] && Array.isArray(sl.sets));
+    if (L.cur && state.sessions[L.cur] && state.sessions[L.cur].some(slotTouched)) state.cur = L.cur;
+  } catch(e){}
+}
+['input', 'change', 'click'].forEach(t => document.addEventListener(t, liveSoon));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveLive(); });
+window.addEventListener('pagehide', saveLive);
 // Après modification d'un modèle : on garde ce qui a déjà été saisi aujourd'hui pour les exos conservés
 function refreshLive(key){
   const old = state.sessions[key]; delete state.sessions[key]; if (!old) return;
@@ -3333,7 +3356,7 @@ document.addEventListener('click', ev => {
   else if (a === 'psex'){ U.profile.sex = b.dataset.v; saveU(); document.querySelectorAll('[data-act="psex"]').forEach(x => x.setAttribute('aria-pressed', x === b)); RENDER[state.tab](); }
   else if (a === 'reset'){
     if (!state.resetArm){ state.resetArm = true; b.textContent = 'Touche encore : tout sera effacé'; return; }
-    try { localStorage.removeItem(STORE_KEY); } catch(e){}
+    try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(LIVE_KEY); } catch(e){}
     cloudDelete();
     U.customEx.forEach(x => delete EX[x.id]); U = null; state.sessions = {}; state.cur = null; Object.keys(HIST).forEach(k => delete HIST[k]);
     closeSheet(); startOnb();
@@ -3414,7 +3437,7 @@ function startOnb(){
 U = loadU();
 if (U){
   U.customEx = U.customEx || []; U.customEx.forEach(registerCustom);
-  state.cur = todayKey();
+  state.cur = todayKey(); loadLive();
   syncAvatar(); showTab('seance');
 } else if (!SB) startOnb();
 cloudInit();
