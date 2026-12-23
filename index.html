@@ -492,6 +492,8 @@ body.locked #toast{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 .bilan-top,.fr{display:flex;align-items:center;gap:14px}
 .bt-v{font-family:var(--font-display);font-style:italic;font-weight:800;font-size:32px;line-height:1}
 .bt-v small{font-size:17px;color:var(--muted)}
+.pend-box{display:flex;align-items:baseline;gap:10px;padding:14px;border-radius:18px;background:var(--surface-2)}
+.pend-box .bt-v{font-size:26px;flex:none}
 .fin-rings{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px;border-radius:18px;background:var(--surface-2);margin-top:4px}
 .fin-rings .ring{width:48px;height:48px}
 .fin-rings .bt-v{font-size:26px}
@@ -2032,27 +2034,65 @@ function getSession(key){
   return state.sessions[key];
 }
 /* ----- Séance en cours : gardée sur le téléphone à chaque saisie ----- 
-   Elle survit à une fermeture de l'appli, au téléphone verrouillé et aux mises à jour. Gardée 6 h. */
-const LIVE_KEY = 'surcharge.live', LIVE_MAX = 6 * 3600 * 1000;
-let liveTimer = null;
+   Elle survit à une fermeture de l'appli, au téléphone verrouillé et aux mises à jour.
+   Elle reste jusqu'à ce qu'elle soit enregistrée ou supprimée (30 jours max).
+   Si on n'y a plus touché depuis 3 h, l'appli propose de l'enregistrer à sa date. */
+const LIVE_KEY = 'surcharge.live', LIVE_MAX = 30 * 86400 * 1000, PEND_GAP = 3 * 3600 * 1000;
+let liveTimer = null, liveAt = {}, liveSig = {};
 function saveLive(){
   clearTimeout(liveTimer); liveTimer = null; if (!U) return;
+  const now = Date.now();
+  for (const k in state.sessions){ const j = JSON.stringify(state.sessions[k]); if (liveSig[k] !== j){ liveSig[k] = j; liveAt[k] = now; } }
+  for (const k in liveAt) if (!state.sessions[k]){ delete liveAt[k]; delete liveSig[k]; }
   try { if (!Object.keys(state.sessions).length) localStorage.removeItem(LIVE_KEY);
-    else localStorage.setItem(LIVE_KEY, JSON.stringify({ts: Date.now(), cur: state.cur, sessions: state.sessions})); } catch(e){}
+    else localStorage.setItem(LIVE_KEY, JSON.stringify({ts: now, cur: state.cur, sessions: state.sessions, at: liveAt})); } catch(e){}
 }
 const liveSoon = () => { if (!liveTimer) liveTimer = setTimeout(saveLive, 250); };
 const slotTouched = sl => sl.sets.some(x => x.done || x.kg !== '' || x.reps !== '') || (sl.max && (sl.max.done || sl.max.kg !== ''));
 function loadLive(){
   try {
     const L = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null');
-    if (!L || !L.sessions || Date.now() - L.ts > LIVE_MAX) return;
-    for (const k in L.sessions) if (U.sessions[k] && Array.isArray(L.sessions[k]))
-      state.sessions[k] = L.sessions[k].filter(sl => sl && EX[sl.id] && Array.isArray(sl.sets));
-    if (L.cur && state.sessions[L.cur] && state.sessions[L.cur].some(slotTouched)) state.cur = L.cur;
+    if (!L || !L.sessions) return;
+    const now = Date.now();
+    for (const k in L.sessions){
+      const at = (L.at && L.at[k]) || L.ts || 0;
+      if (!U.sessions[k] || !Array.isArray(L.sessions[k]) || now - at > LIVE_MAX) continue;
+      const ss = L.sessions[k].filter(sl => sl && EX[sl.id] && Array.isArray(sl.sets));
+      // Séance ancienne jamais commencée : on repart de zéro
+      if (now - at > PEND_GAP && !ss.some(slotTouched)) continue;
+      state.sessions[k] = ss; liveAt[k] = at; liveSig[k] = JSON.stringify(ss);
+    }
+    if (L.cur && state.sessions[L.cur] && state.sessions[L.cur].some(slotTouched) && !isPending(L.cur)) state.cur = L.cur;
   } catch(e){}
 }
+// Séances commencées, plus touchées depuis 3 h et pas enregistrées
+const isPending = k => !!(state.sessions[k] && state.sessions[k].some(slotTouched) && liveAt[k] && Date.now() - liveAt[k] > PEND_GAP);
+const pendingKeys = () => Object.keys(state.sessions).filter(isPending).sort((a,b) => liveAt[a] - liveAt[b]);
+const dayOf = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+function pendDayTxt(ts){
+  const a = new Date(ts), b = new Date(), diff = Math.round((new Date(b.toDateString()) - new Date(a.toDateString())) / 86400000);
+  const h = a.getHours() < 12 ? 'ce matin' : a.getHours() < 18 ? 'cet après-midi' : 'ce soir';
+  return diff === 0 ? h : diff === 1 ? 'hier' : a.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
+}
+// Une série compte si elle est cochée, ou si le poids et les reps ont été remplis
+const pendSetOk = x => x.done || ((+String(x.kg).replace(',','.') > 0) && +x.reps > 0);
+function openPending(){
+  const k = pendingKeys()[0];
+  if (!k){ if (state.sheet === 'pending') closeSheet(); return; }
+  state.sheet = 'pending'; state.pendKey = k;
+  const slots = state.sessions[k], tot = slots.reduce((a,s) => a + s.sets.length, 0), n = slots.reduce((a,s) => a + s.sets.filter(pendSetOk).length, 0);
+  const exos = slots.filter(s => s.sets.some(pendSetOk)).map(s => esc(EX[s.id].name));
+  showSheet(`${sheetHead('Séance pas enregistrée', `Séance ${esc(U.sessions[k].n)}`)}
+    <div class="sb">
+      <p style="margin:0 0 12px">Tu as commencé cette séance <b>${pendDayTxt(liveAt[k])}</b> mais tu ne l'as pas enregistrée.</p>
+      <div class="pend-box"><div class="bt-v">${n}<small>/${tot}</small></div><div class="muted small">séries faites${exos.length ? ' · ' + exos.join(', ') : ''}</div></div>
+      <p class="muted small" style="margin:12px 0 0">${n ? `Elle sera enregistrée à la date du ${new Date(liveAt[k]).toLocaleDateString('fr-FR', {day:'numeric', month:'long'})}. Les séries remplies mais pas cochées comptent aussi.` : 'Aucune série remplie : il n\'y a rien à enregistrer.'}</p>
+    </div>
+    <div class="sf">${n ? `<button class="btn-primary" data-act="pendsave">Enregistrer la séance</button>` : ''}<button class="${n ? 'btn-text' : 'btn-primary'}" data-act="penddel">${state.pendArm ? 'Touche encore pour supprimer' : 'Supprimer'}</button><button class="btn-text" data-act="close">Plus tard</button></div>`, 'Séance pas enregistrée', false);
+}
+function checkPending(){ if (U && !state.onb && (!state.sheet || state.sheet === 'pending') && pendingKeys().length) openPending(); }
 ['input', 'change', 'click'].forEach(t => document.addEventListener(t, liveSoon));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveLive(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveLive(); else checkPending(); });
 window.addEventListener('pagehide', saveLive);
 // Après modification d'un modèle : on garde ce qui a déjà été saisi aujourd'hui pour les exos conservés
 function refreshLive(key){
@@ -2873,7 +2913,7 @@ function showSheet(inner, label, tall){
 }
 function closeSheet(){
   const hadViewer = state.sheet === 'custom';
-  $('#sheet').hidden = true; $('#sheet').innerHTML = ''; state.sheet = null; state.resetArm = false;
+  $('#sheet').hidden = true; $('#sheet').innerHTML = ''; state.sheet = null; state.resetArm = false; state.pendArm = false;
   document.body.classList.remove('locked');
   if (hadViewer) RENDER[state.tab]();
 }
@@ -3118,24 +3158,24 @@ function openProfile(){
 
 /* ----- Bilan de fin de séance ----- */
 // Enregistre les séries validées dans l'historique de ce téléphone, puis remet la séance à zéro
-function saveSession(){
-  const slots = getSession(state.cur), d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function saveSession(key = state.cur, day = dayOf(Date.now()), filled = false){
+  const slots = getSession(key), byD = (a,b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0;
   U.log = U.log || {}; let n = 0;
   const num = v => +String(v).replace(',','.') || 0;
   slots.forEach(sl => {
     if (sl.max && sl.max.done && num(sl.max.kg) > 0){
       U.maxes = U.maxes || {}; const M = U.maxes[sl.id] = U.maxes[sl.id] || [], k = M.findIndex(x => x.d === day);
-      if (k >= 0) M[k] = {d:day, kg:num(sl.max.kg)}; else M.push({d:day, kg:num(sl.max.kg)}); n++;
+      if (k >= 0) M[k] = {d:day, kg:num(sl.max.kg)}; else M.push({d:day, kg:num(sl.max.kg)}); M.sort(byD); n++;
     }
-    const sets = sl.sets.filter(x => x.done).map(x => { const o = {kg:num(x.kg), reps:+x.reps||0};
+    const sets = sl.sets.filter(x => filled ? pendSetOk(x) : x.done).map(x => { const o = {kg:num(x.kg), reps:+x.reps||0};
       const dr = (x.drops||[]).filter(d => num(d.kg) > 0 && +d.reps > 0).map(d => ({kg:num(d.kg), reps:+d.reps}));
       if (dr.length) o.drops = dr; return o; });
     if (!sets.length) return;
     const L = U.log[sl.id] = U.log[sl.id] || [], k = L.findIndex(x => x.d === day);
-    if (k >= 0) L[k] = {d:day, sets}; else L.push({d:day, sets});
+    if (k >= 0) L[k] = {d:day, sets}; else L.push({d:day, sets}); L.sort(byD);
     delete HIST[sl.id]; n++;
   });
-  if (n){ saveU(); delete state.sessions[state.cur]; state.focusEx = null; }
+  if (n){ saveU(); delete state.sessions[key]; if (key === state.cur) state.focusEx = null; saveLive(); }
   return n;
 }
 // Records battus pendant la séance en cours
@@ -3265,6 +3305,7 @@ document.addEventListener('click', ev => {
   const a = b.dataset.act, slot = b.dataset.slot != null ? +b.dataset.slot : null, i = b.dataset.i != null ? +b.dataset.i : null;
   const d = state.draft, c = state.cx, o = state.onb;
   if (a !== 'rmset') state.rmArm = null;
+  if (a !== 'penddel') state.pendArm = false;
   /* Séance du jour */
   if (a === 'sess'){ state.cur = b.dataset.k; state.focusEx = null; state.ovOpen = false; renderSeance(); }
   else if (a === 'heat'){ state.heatMode = b.dataset.v; renderSeance(); }
@@ -3317,6 +3358,11 @@ document.addEventListener('click', ev => {
     sets.splice(j < 0 ? sets.length - 1 : j, 1); state.rmArm = null; renderSeance();
   }
   else if (a === 'finish'){ openFinish(); }
+  else if (a === 'pendsave'){ const k = state.pendKey, t = pendDayTxt(liveAt[k]), n = saveSession(k, dayOf(liveAt[k]), true); state.pendArm = false;
+    renderSeance(); if (pendingKeys().length) openPending(); else closeSheet(); toast(n ? `Séance ${t === 'hier' ? "d'hier" : 'de ' + t} enregistrée.` : 'Rien à enregistrer.'); }
+  else if (a === 'penddel'){ if (!state.pendArm){ state.pendArm = true; openPending(); return; }
+    state.pendArm = false; delete state.sessions[state.pendKey]; if (state.pendKey === state.cur) state.focusEx = null; saveLive();
+    renderSeance(); if (pendingKeys().length) openPending(); else closeSheet(); toast('Séance supprimée.'); }
   else if (a === 'findone'){ const n = saveSession(); closeSheet(); renderSeance(); toast(n ? 'Séance enregistrée. Les objectifs de la prochaine fois sont prêts.' : 'Aucune série validée : rien à enregistrer.'); }
   /* Créer / modifier une séance */
   else if (a === 'newsess'){ openBuilder(null); }
@@ -3451,7 +3497,7 @@ U = loadU();
 if (U){
   U.customEx = U.customEx || []; U.customEx.forEach(registerCustom);
   state.cur = todayKey(); loadLive();
-  syncAvatar(); showTab('seance');
+  syncAvatar(); showTab('seance'); checkPending();
 } else if (!SB) startOnb();
 cloudInit();
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
