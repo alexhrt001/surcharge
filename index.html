@@ -3157,7 +3157,7 @@ function openProfile(){
         <button class="item" data-act="backup"><div class="tx"><div class="t">Sauvegarder mes données</div><div class="s">${backupTxt()}</div></div><span class="ib">${ICON.save}</span></button>
         <button class="item" data-act="restore"><div class="tx"><div class="t">Restaurer une sauvegarde</div><div class="s">Depuis un fichier Surcharge</div></div><span class="ib">${ICON.load}</span></button>
       </div>
-      <input type="file" id="restore-file" accept=".json,application/json" hidden>
+      <input type="file" id="restore-file" hidden>
       ${Cloud.uid ? `<div class="flbl">Ton compte</div><button class="item" data-act="logout" style="width:100%"><div class="tx"><div class="t">${esc(Cloud.pseudo)}</div><div class="s">Se déconnecter</div></div></button>` : ''}
       <p class="note" style="margin:20px 0 0">${Cloud.state === 'cloud' ? '<b style="color:var(--accent)">✓</b> ' : ''}${cloudTxt()}</p>
       <button class="danger-link" data-act="reset">${state.resetArm ? 'Touche encore : tout sera effacé' : 'Tout effacer et recommencer'}</button>
@@ -3175,22 +3175,45 @@ function backupTxt(){
   const d = Math.floor((Date.now() - t) / 86400000);
   return 'Dernière : ' + (d < 1 ? "aujourd'hui" : d === 1 ? 'hier' : `il y a ${d} jours`);
 }
-function doBackup(){
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function backupText(){
   saveLive();
   let live = null; try { live = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null'); } catch(e){}
-  const day = dayOf(Date.now()), name = `surcharge-${day}.json`;
-  const txt = JSON.stringify({app:'surcharge', v:1, date:new Date().toISOString(), data:U, live});
-  const file = new File([txt], name, {type:'application/json'});
-  const done = () => { try { localStorage.setItem(BAK_KEY, String(Date.now())); } catch(e){} if (state.sheet === 'profile') openProfile(); };
-  // iPhone : feuille de partage (Enregistrer dans Fichiers, AirDrop, Mail…)
-  if (navigator.canShare && navigator.canShare({files:[file]})){
-    navigator.share({files:[file], title:'Sauvegarde Surcharge'}).then(() => { done(); toast('Sauvegarde faite.'); })
-      .catch(e => { if (e && e.name !== 'AbortError') toast('La sauvegarde n\'a pas marché.'); });
-    return;
-  }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  done(); toast('Sauvegarde téléchargée.');
+  return JSON.stringify({app:'surcharge', v:1, date:new Date().toISOString(), data:U, live});
+}
+// iPhone : fichier .json ; Android n'accepte de partager que du texte (.txt). La restauration lit les deux.
+function backupFile(){ const ios = isIOS(), name = `surcharge-${dayOf(Date.now())}.${ios ? 'json' : 'txt'}`;
+  return new File([backupText()], name, {type: ios ? 'application/json' : 'text/plain'}); }
+const canShareFile = () => { try { return !!(navigator.canShare && navigator.canShare({files:[backupFile()]})); } catch(e){ return false; } };
+function backupDone(msg){ try { localStorage.setItem(BAK_KEY, String(Date.now())); } catch(e){} closeSheet(); openProfile(); toast(msg); }
+function doBackup(){
+  const ios = isIOS(), share = canShareFile();
+  state.sheet = 'backup';
+  showSheet(`${sheetHead('Sauvegarde', 'Sauvegarder mes données')}
+    <div class="sb">
+      <div class="pend-box"><div class="bt-v">${nLogged(U)}</div><div class="muted small">séances enregistrées, tes séances, ton profil et tes mesures</div></div>
+      <p class="muted small" style="margin:12px 0 0">${ios ? 'Choisis « Enregistrer dans Fichiers » (ou envoie-le-toi). Pour tout retrouver : Profil → Restaurer une sauvegarde.'
+        : 'Le fichier va dans tes Téléchargements. Tu peux aussi l\'envoyer sur Drive, par mail ou WhatsApp. Pour tout retrouver : Profil → Restaurer une sauvegarde.'}</p>
+    </div>
+    <div class="sf">${ios
+      ? `<button class="btn-primary" data-act="bakshare">Enregistrer ou partager</button>${share ? '' : '<button class="btn-text" data-act="bakdl">Télécharger le fichier</button>'}`
+      : `<button class="btn-primary" data-act="bakdl">Télécharger le fichier</button>${share ? '<button class="btn-text" data-act="bakshare">Envoyer (Drive, mail…)</button>' : ''}`}
+      <button class="btn-text" data-act="close">Annuler</button></div>`, 'Sauvegarder mes données', false);
+}
+function bakDownload(){
+  const f = backupFile(), a = document.createElement('a'); a.download = f.name; a.rel = 'noopener';
+  // Lien data: quand c'est petit (le plus fiable sur Android), sinon un blob
+  const txt = backupText();
+  a.href = txt.length < 1500000 ? 'data:' + f.type + ';charset=utf-8,' + encodeURIComponent(txt) : URL.createObjectURL(f);
+  document.body.appendChild(a); a.click(); a.remove();
+  if (a.href.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  backupDone(isIOS() ? 'Sauvegarde prête.' : `Sauvegarde dans tes Téléchargements : ${f.name}`);
+}
+function bakShare(){
+  const f = backupFile();
+  if (!(navigator.canShare && navigator.canShare({files:[f]}))) return bakDownload();
+  navigator.share({files:[f], title:'Sauvegarde Surcharge'}).then(() => backupDone('Sauvegarde faite.'))
+    .catch(e => { if (e && e.name === 'AbortError') return; bakDownload(); });
 }
 let restoreData = null;
 async function readRestore(f){
@@ -3421,6 +3444,8 @@ document.addEventListener('click', ev => {
   }
   else if (a === 'finish'){ openFinish(); }
   else if (a === 'backup'){ doBackup(); }
+  else if (a === 'bakdl'){ bakDownload(); }
+  else if (a === 'bakshare'){ bakShare(); }
   else if (a === 'restore'){ const f = $('#restore-file'); if (f){ f.value = ''; f.click(); } }
   else if (a === 'restorego'){ doRestore(); }
   else if (a === 'pendsave'){ const k = state.pendKey, t = pendDayTxt(liveAt[k]), n = saveSession(k, dayOf(liveAt[k]), true); state.pendArm = false;
