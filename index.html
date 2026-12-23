@@ -2038,9 +2038,9 @@ function getSession(key){
    Elle reste jusqu'à ce qu'elle soit enregistrée ou supprimée (30 jours max).
    Si on n'y a plus touché depuis 3 h, l'appli propose de l'enregistrer à sa date. */
 const LIVE_KEY = 'surcharge.live', LIVE_MAX = 30 * 86400 * 1000, PEND_GAP = 3 * 3600 * 1000;
-let liveTimer = null, liveAt = {}, liveSig = {};
+let liveTimer = null, liveAt = {}, liveSig = {}, liveOff = false;   // liveOff : restauration en cours, on n'écrit plus rien
 function saveLive(){
-  clearTimeout(liveTimer); liveTimer = null; if (!U) return;
+  clearTimeout(liveTimer); liveTimer = null; if (!U || liveOff) return;
   const now = Date.now();
   for (const k in state.sessions){ const j = JSON.stringify(state.sessions[k]); if (liveSig[k] !== j){ liveSig[k] = j; liveAt[k] = now; } }
   for (const k in liveAt) if (!state.sessions[k]){ delete liveAt[k]; delete liveSig[k]; }
@@ -3231,12 +3231,11 @@ async function readRestore(f){
 function doRestore(){
   const o = restoreData; if (!o) return;
   const d = o.data; d.ts = Date.now();
+  liveOff = true;   // sinon le rechargement efface la séance en cours qu'on vient de restaurer
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(d));
     if (o.live && o.live.sessions) localStorage.setItem(LIVE_KEY, JSON.stringify(o.live)); else localStorage.removeItem(LIVE_KEY);
-  } catch(e){ return toast("Pas pu restaurer : plus de place sur le téléphone ?"); }
-  liveSig = {}; liveAt = {}; state.sessions = {};
-  window.removeEventListener('pagehide', saveLive);
+  } catch(e){ liveOff = false; return toast("Pas pu restaurer : plus de place sur le téléphone ?"); }
   if (typeof cloudPush === 'function' && Cloud.uid){ U = d; cloudPush().finally(() => location.reload()); }
   else location.reload();
 }

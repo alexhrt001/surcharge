@@ -1,5 +1,5 @@
-/* Surcharge : marche aussi sans réseau. Version : ce77bb9195 */
-const CACHE = 'surcharge-ce77bb9195';
+/* Surcharge : marche aussi sans réseau. Version : 1159f1f2d7 */
+const CACHE = 'surcharge-1159f1f2d7';
 const SHELL = ['./', 'index.html', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'manifest-lite.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
