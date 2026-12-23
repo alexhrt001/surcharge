@@ -2153,6 +2153,8 @@ const ICON = {
   target:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="2.4"/></svg>',
   search:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14"/></svg>',
   warn:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 3.5v5.5M8 12.3v.2"/></svg>',
+  save:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10"/></svg>',
+  load:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10.5v-8M4.5 6L8 2.5 11.5 6M3 13.5h10"/></svg>',
   check:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>'
 };
 function beatenSets(sl){
@@ -3150,10 +3152,70 @@ function openProfile(){
       ${U.order.length ? `<div class="list">${U.order.map(k => `<button class="item" data-act="peditsess" data-k="${k}"><div class="tx"><div class="t">${esc(U.sessions[k].n)}</div><div class="s">${U.sessions[k].slots.length} exos</div></div><span class="ib">${ICON.pen}</span></button>`).join('')}</div>` : ''}
       <button class="add-ex" data-act="newsess" style="margin-top:10px">${ICON.plus} Nouvelle séance</button>
       ${U.customEx.length ? `<div class="flbl">Tes exos perso</div><div class="list">${U.customEx.map(c => `<button class="item" data-act="pcx" data-ex="${c.id}"><div class="tx"><div class="t">${esc(c.name)}</div><div class="s">${esc(c.eq)} · ${accentTxt(c.id)}</div></div><span class="ib">${ICON.pen}</span></button>`).join('')}</div>` : ''}
+      <div class="flbl">Tes données</div>
+      <div class="list">
+        <button class="item" data-act="backup"><div class="tx"><div class="t">Sauvegarder mes données</div><div class="s">${backupTxt()}</div></div><span class="ib">${ICON.save}</span></button>
+        <button class="item" data-act="restore"><div class="tx"><div class="t">Restaurer une sauvegarde</div><div class="s">Depuis un fichier Surcharge</div></div><span class="ib">${ICON.load}</span></button>
+      </div>
+      <input type="file" id="restore-file" accept=".json,application/json" hidden>
       ${Cloud.uid ? `<div class="flbl">Ton compte</div><button class="item" data-act="logout" style="width:100%"><div class="tx"><div class="t">${esc(Cloud.pseudo)}</div><div class="s">Se déconnecter</div></div></button>` : ''}
       <p class="note" style="margin:20px 0 0">${Cloud.state === 'cloud' ? '<b style="color:var(--accent)">✓</b> ' : ''}${cloudTxt()}</p>
       <button class="danger-link" data-act="reset">${state.resetArm ? 'Touche encore : tout sera effacé' : 'Tout effacer et recommencer'}</button>
     </div>`, 'Ton profil', true);
+}
+
+/* ----- Sauvegarde dans un fichier -----
+   Tout est sur ce téléphone : un fichier de sauvegarde permet de tout retrouver
+   (appli supprimée, nouveau téléphone). On le garde dans Fichiers, iCloud, ou on se l'envoie. */
+const BAK_KEY = 'surcharge.bak';
+const nLogged = u => new Set(Object.values((u && u.log) || {}).flat().map(x => x.d)).size;
+function backupTxt(){
+  let t = 0; try { t = +localStorage.getItem(BAK_KEY) || 0; } catch(e){}
+  if (!t) return 'Jamais fait : à faire de temps en temps';
+  const d = Math.floor((Date.now() - t) / 86400000);
+  return 'Dernière : ' + (d < 1 ? "aujourd'hui" : d === 1 ? 'hier' : `il y a ${d} jours`);
+}
+function doBackup(){
+  saveLive();
+  let live = null; try { live = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null'); } catch(e){}
+  const day = dayOf(Date.now()), name = `surcharge-${day}.json`;
+  const txt = JSON.stringify({app:'surcharge', v:1, date:new Date().toISOString(), data:U, live});
+  const file = new File([txt], name, {type:'application/json'});
+  const done = () => { try { localStorage.setItem(BAK_KEY, String(Date.now())); } catch(e){} if (state.sheet === 'profile') openProfile(); };
+  // iPhone : feuille de partage (Enregistrer dans Fichiers, AirDrop, Mail…)
+  if (navigator.canShare && navigator.canShare({files:[file]})){
+    navigator.share({files:[file], title:'Sauvegarde Surcharge'}).then(() => { done(); toast('Sauvegarde faite.'); })
+      .catch(e => { if (e && e.name !== 'AbortError') toast('La sauvegarde n\'a pas marché.'); });
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  done(); toast('Sauvegarde téléchargée.');
+}
+let restoreData = null;
+async function readRestore(f){
+  let o = null; try { o = JSON.parse(await f.text()); } catch(e){}
+  const d = o && o.app === 'surcharge' && o.data;
+  if (!d || !d.profile || !d.sessions) return toast("Ce fichier n'est pas une sauvegarde Surcharge.");
+  restoreData = o; state.sheet = 'restore';
+  showSheet(`${sheetHead('Restaurer', 'Remplacer tes données ?')}
+    <div class="sb">
+      <div class="pend-box"><div class="bt-v">${nLogged(d)}</div><div class="muted small">séances enregistrées · sauvegarde du ${new Date(o.date).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'})}</div></div>
+      <p class="muted small" style="margin:12px 0 0">Tout ce qui est sur ce téléphone (${nLogged(U)} séances enregistrées) sera remplacé par cette sauvegarde.</p>
+    </div>
+    <div class="sf"><button class="btn-primary" data-act="restorego">Restaurer</button><button class="btn-text" data-act="close">Annuler</button></div>`, 'Restaurer une sauvegarde', false);
+}
+function doRestore(){
+  const o = restoreData; if (!o) return;
+  const d = o.data; d.ts = Date.now();
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(d));
+    if (o.live && o.live.sessions) localStorage.setItem(LIVE_KEY, JSON.stringify(o.live)); else localStorage.removeItem(LIVE_KEY);
+  } catch(e){ return toast("Pas pu restaurer : plus de place sur le téléphone ?"); }
+  liveSig = {}; liveAt = {}; state.sessions = {};
+  window.removeEventListener('pagehide', saveLive);
+  if (typeof cloudPush === 'function' && Cloud.uid){ U = d; cloudPush().finally(() => location.reload()); }
+  else location.reload();
 }
 
 /* ----- Bilan de fin de séance ----- */
@@ -3358,6 +3420,9 @@ document.addEventListener('click', ev => {
     sets.splice(j < 0 ? sets.length - 1 : j, 1); state.rmArm = null; renderSeance();
   }
   else if (a === 'finish'){ openFinish(); }
+  else if (a === 'backup'){ doBackup(); }
+  else if (a === 'restore'){ const f = $('#restore-file'); if (f){ f.value = ''; f.click(); } }
+  else if (a === 'restorego'){ doRestore(); }
   else if (a === 'pendsave'){ const k = state.pendKey, t = pendDayTxt(liveAt[k]), n = saveSession(k, dayOf(liveAt[k]), true); state.pendArm = false;
     renderSeance(); if (pendingKeys().length) openPending(); else closeSheet(); toast(n ? `Séance ${t === 'hier' ? "d'hier" : 'de ' + t} enregistrée.` : 'Rien à enregistrer.'); }
   else if (a === 'penddel'){ if (!state.pendArm){ state.pendArm = true; openPending(); return; }
@@ -3476,6 +3541,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   if (ev.target.id === 'pf-age' || ev.target.id === 'pf-height'){ RENDER[state.tab](); }
+  if (ev.target.id === 'restore-file' && ev.target.files[0]){ readRestore(ev.target.files[0]); }
   if (ev.target.id === 'prog-ex'){ state.progEx = ev.target.value; state.ficheAll = false; renderProgres(); }
 });
 document.addEventListener('submit', ev => ev.preventDefault());
